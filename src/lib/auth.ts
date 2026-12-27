@@ -57,12 +57,24 @@ export async function updateProfile(user: User, input: z.infer<typeof profileSch
   return rows[0];
 }
 
-export async function checkPassword(email: string, password: string): Promise<User | null> {
+const MAX_FAILURES = 10;
+const FAILURE_WINDOW_MINUTES = 15;
+
+/** Counted per email and IP address together, so nobody can lock another person out from elsewhere. */
+export async function checkPassword(email: string, password: string, ip = ""): Promise<User | null> {
   const db = await getDb();
+  const key = sha256(`${email.toLowerCase()}|${ip}`);
+  const failures = await db.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM login_failures WHERE key = $1 AND at > now() - make_interval(mins => $2)", [key, FAILURE_WINDOW_MINUTES]);
+  if (failures.rows[0].n >= MAX_FAILURES) {
+    throw new CommerceError("TOO_MANY_ATTEMPTS", `Too many wrong passwords. Try again in ${FAILURE_WINDOW_MINUTES} minutes.`, 429);
+  }
   const { rows } = await db.query<User & { password_hash: string | null }>("SELECT * FROM users WHERE email = $1", [email.toLowerCase()]);
   // Always run bcrypt, so response time does not reveal whether the email exists.
   const ok = await bcrypt.compare(password, rows[0]?.password_hash ?? "$2b$10$CwTycUXWue0Thq9StjUM0uJ8Q0q0b8dJ3uQz5rD0k5m8yJ3oY7e6a");
-  return ok && rows[0]?.password_hash ? rows[0] : null;
+  if (ok && rows[0]?.password_hash) return rows[0];
+  await db.query("INSERT INTO login_failures (key) VALUES ($1)", [key]);
+  return null;
 }
 
 // ---------- Browser session: signed cookie ----------

@@ -95,4 +95,11 @@ CREATE TABLE IF NOT EXISTS group_items (
   quantity    int NOT NULL CHECK (quantity BETWEEN 1 AND 20)
 );
 CREATE INDEX IF NOT EXISTS group_items_link ON group_items(link_id);
+
+-- Wrong passwords, to slow down guessing. key is a hash of the email and the caller's IP address.
+CREATE TABLE IF NOT EXISTS login_failures (
+  key text NOT NULL,
+  at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_failures_key ON login_failures(key, at);
 `;

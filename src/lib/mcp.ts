@@ -73,7 +73,7 @@ export function createTwiggyServer(user: User, options: { turnStartedAt?: Date }
       exclude_allergens: z.array(z.string()).optional().describe("Allergens mentioned in this request, on top of the profile"),
       include_closed: z.boolean().optional(),
       sort_by: z.enum(["rating", "price", "eta"]).optional(),
-      limit: z.number().int().min(1).max(20).optional(),
+      limit: z.number().int().min(1).max(20).optional().describe("Restaurants to return. Leave out for the best 5"),
     },
     outputSchema: {
       city: z.string(), total_restaurants: z.number(),

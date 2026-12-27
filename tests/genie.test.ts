@@ -1,11 +1,11 @@
 /** The agent loop with a scripted model: proves the guardrails hold even when the model misbehaves. */
 import { MockLanguageModelV4 } from "ai/test";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createUser, profileSchema } from "../src/lib/auth";
 import { listOrders, previewOrder, addToCart } from "../src/lib/commerce";
-import { wrapLanguageModel } from "ai";
-import { createGenie, nullMeansAbsent } from "../src/lib/genie";
+import { generateText, wrapLanguageModel } from "ai";
+import { createGenie, nullMeansAbsent, pickModel, saveTokens } from "../src/lib/genie";
 
 type Step = { tool: string; input: (last: string) => object } | { text: string };
 
@@ -99,4 +99,67 @@ test("a model that sends null for an unused option still works", async () => {
   expect(JSON.stringify(result.steps[0].toolResults)).toContain("cnf_");
   const preview = model.doGenerateCalls[0].tools!.find((t) => t.name === "preview_order");
   expect(JSON.stringify(preview)).toContain('["integer","null"]');
+});
+
+test("after a cart change the model must use a tool again, so a reply never skips the preview", async () => {
+  const user = await newUser();
+  const model = scripted([
+    { tool: "add_to_cart", input: () => ({ dish_id: "D0001" }) },
+    { tool: "preview_order", input: () => ({}) },
+    { text: "Shall I order?" },
+  ]);
+  const genie = await nextTurn(user, model);
+  await genie.agent.generate({ prompt: "a dosa" });
+  await genie.close();
+  expect(model.doGenerateCalls.map((c) => c.toolChoice?.type)).toEqual(["auto", "required", "auto"]);
+});
+
+test("emptying the cart, or a refused dish, needs no preview", async () => {
+  const user = await newUser();
+  await addToCart(user, { dish_id: "D0001" });
+  const model = scripted([
+    { tool: "add_to_cart", input: () => ({ dish_id: "D0001", quantity: 0, mode: "set" }) },
+    { tool: "add_to_cart", input: () => ({ dish_id: "D9999" }) },
+    { text: "Your cart is empty." },
+  ]);
+  const genie = await nextTurn(user, model);
+  await genie.agent.generate({ prompt: "remove it" });
+  await genie.close();
+  expect(model.doGenerateCalls.map((c) => c.toolChoice?.type)).toEqual(["auto", "auto", "auto"]);
+});
+
+test("tool data of earlier turns is dropped for small token limits, the words and this turn's data stay", async () => {
+  const user = await newUser();
+  const model = scripted([
+    { tool: "add_to_cart", input: () => ({ dish_id: "D0001" }) }, { tool: "preview_order", input: () => ({}) }, { text: "Shall I order?" },
+    { tool: "view_cart", input: () => ({}) }, { text: "One dosa." },
+  ]);
+  const wrapped = wrapLanguageModel({ model, middleware: saveTokens });
+  const one = await nextTurn(user, wrapped);
+  const first = await one.agent.generate({ prompt: "a dosa" });
+  await one.close();
+  const two = await nextTurn(user, wrapped);
+  await two.agent.generate({ messages: [{ role: "user", content: "a dosa" }, ...first.responseMessages, { role: "user", content: "what do I have?" }] });
+  await two.close();
+  expect(model.doGenerateCalls[3].prompt.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+  expect(JSON.stringify(model.doGenerateCalls[3].prompt[2])).toContain("Shall I order?");
+  expect(model.doGenerateCalls[4].prompt.map((m) => m.role)).toEqual(["system", "user", "assistant", "user", "assistant", "tool"]);
+  expect(model.doGenerateCalls[4].prompt[5].content[0]).toMatchObject({ output: { type: "text", value: expect.stringContaining('"total":') } });
+});
+
+test("when a prompt is too large for one model, the next one answers", async () => {
+  const asked: string[] = [];
+  vi.stubEnv("GROQ_API_KEY", "test");
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body));
+    asked.push(model);
+    return model === "small"
+      ? Response.json({ error: { message: "Request too large", type: "tokens" } }, { status: 413 })
+      : Response.json({ id: "x", created: 1, model, choices: [{ index: 0, message: { role: "assistant", content: "hello" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  });
+  const { text } = await generateText({ model: pickModel("groq:small,groq:big"), prompt: "hi" });
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  expect(text).toBe("hello");
+  expect(asked).toEqual(["small", "big"]);
 });
