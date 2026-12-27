@@ -85,8 +85,13 @@ The fix was in the tool, not only the prompt. An empty search now says why: eith
 
 The run also showed that a silent model could hang a chat. Each model call now has 7 seconds to start answering. After that, or on a rate limit, the next model in `LLM_MODEL` gets the same call.
 
+## Models and limits
+
+`LLM_MODEL` is a list. Each call goes to the first model that is not resting. A model that answers with a rate limit rests for as long as it asked, at most 10 minutes, so later calls skip it at once. If all are resting, all are tried again.
+
 ## Trade-offs
 
+- **Free models.** Gemini allows 500 requests a day per model and Groq 100, and one reply uses two to five. That is enough for a demo, not for real traffic. The MCP server uses no model, so it keeps working when the chat has no quota left.
 - **Order simulator is a function of time**, not a background job. Serverless functions sleep, a clock does not. One simulated minute is 10 real seconds.
 - **`is_open` decides if a restaurant takes orders.** `open_hours` is only shown, because the dataset README defines `is_open` as the rule.
 - **ETA** is prep time plus straight-line distance x 1.3 at 25 km/h. A real product would use a routing API.

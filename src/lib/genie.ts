@@ -42,16 +42,31 @@ async function startInTime<T>(params: LanguageModelV4CallOptions, call: (params:
   }
 }
 
+/** Models that said "come back later", so the next call does not waste time on them. One entry per server instance. */
+const restingUntil = new Map<string, number>();
+const MAX_REST_MS = 10 * 60_000;
+
+/** How long a busy model asked us to wait: Groq uses a header, Google puts retryDelay in the body. */
+function restMs(error: unknown): number {
+  if (!APICallError.isInstance(error)) return 0;
+  const seconds = Number(error.responseHeaders?.["retry-after"] ?? /"retryDelay":\s*"([\d.]+)s"/.exec(error.responseBody ?? "")?.[1] ?? 0);
+  return Math.min((seconds || 0) * 1000, MAX_REST_MS);
+}
+
 /** LLM_MODEL is a list such as "google:a,google:b". When one model is busy, the same call goes to the next. */
 export function pickModel(specs = process.env.LLM_MODEL ?? ""): LanguageModel {
   const models = specs.split(",").map(oneModel);
   async function firstFree<T>(call: (model: LanguageModelV4) => PromiseLike<T>): Promise<T> {
-    for (const [i, model] of models.entries()) {
+    const awake = models.filter((m) => (restingUntil.get(m.modelId) ?? 0) <= Date.now());
+    const order = awake.length ? awake : models;
+    for (const [i, model] of order.entries()) {
       try {
         return await call(model);
       } catch (error) {
-        if (!isBusy(error) || i === models.length - 1) throw error;
-        console.warn(`${model.modelId} is busy or silent, trying ${models[i + 1].modelId}`);
+        if (!isBusy(error)) throw error;
+        restingUntil.set(model.modelId, Date.now() + restMs(error));
+        if (i === order.length - 1) throw error;
+        console.warn(`${model.modelId} is busy or silent, trying ${order[i + 1].modelId}`);
       }
     }
     throw new Error("unreachable");

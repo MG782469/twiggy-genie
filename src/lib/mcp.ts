@@ -115,7 +115,7 @@ export function createTwiggyServer(user: User, options: { turnStartedAt?: Date }
   server.registerTool("preview_order", {
     title: "Preview order",
     description: "Check the cart and get a confirmation_id, valid for 10 minutes, for this exact cart. Show the preview to the user. This does not place an order.",
-    inputSchema: { max_total: z.number().int().positive().optional().describe("The user's spending limit from this request, if they gave one") },
+    inputSchema: { max_total: z.number().int().positive().optional().describe("Only a limit the user stated in this request, such as 'under 300'. Leave out otherwise: the default budget is checked separately.") },
     outputSchema: {
       confirmation_id: z.string(), expires_at: z.string(), ...cart.shape, delivery_address: z.string(),
       over_budget: z.boolean(), requires_second_confirmation: z.boolean(), next_step: z.string(),

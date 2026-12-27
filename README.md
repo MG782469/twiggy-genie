@@ -63,7 +63,22 @@ node scripts/smoke.mjs https://twiggy-genie-eta-sable.vercel.app
 
 ## Eval results
 
-_Not run yet._ `npm run evals` prints the summary and writes every transcript to `evals/results/latest.json`.
+Last complete run: 27 December 2026, all 40 sample intents, commit `9e8dd52`, on the free tier of Gemini 3.5 Flash-Lite and 3.1 Flash-Lite.
+
+| Metric | Result |
+|---|---|
+| Task success | **39 of 40** |
+| Constraint violations (diet, allergen, limit, order without a yes) | **0** |
+| Average tool calls per intent | 3.0 |
+| Latency per reply | median 6.2 s, p95 34.9 s |
+| Tokens for the run | 573,956 in, 5,553 out |
+| Cost | ₹0 on the free tier. About $0.19 if every token were billed at $0.30 in and $2.50 out per million |
+
+- **The one failure:** intent 37, "jain food, gluten free". Genie named two suitable dishes and asked which one, instead of showing a preview.
+- **The slow p95** comes from waiting for the free tier's limit of 15 requests per minute.
+- **After that run** the profile budget guard, better search words and a prompt change were added. A rerun on that code stopped when the free daily quota ran out. Of 32 intents tried, 29 passed, two crashed on the quota and one failed (intent 22: a preview was refused because Genie treated the default budget as a hard limit). That was fixed and intent 22 passes since, but there is no complete 40-intent run on the newest commit yet.
+
+`npm run evals` prints the summary and writes every transcript to [`evals/results/latest.json`](evals/results/latest.json). A full run needs about 200 model calls.
 
 A pass is decided from the database and the tool calls, not by an LLM judge. The script checks that there is no order before a yes, that no dish in the cart or order breaks the profile, that limits hold, that ambiguous requests get a question, and that a "yes" really creates the order. Evals always use a fresh in-memory database.
 
@@ -75,10 +90,10 @@ Five intents ask for food that no open restaurant in that city sells within the 
 |---|---|
 | M1 Auth and profile | Done |
 | M2 Commerce API, ETA, order simulator | Done |
-| M3 MCP server | Done, tested with the official MCP client |
+| M3 MCP server | Done, tested live with MCP Inspector and the official TypeScript client |
 | M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals | Script done, results pending |
+| M6 Evals | Done, see the results above |
 | G1 Streaming with tool trace | Done |
 | G2 Memory from past orders | Done ("my usual"): the last five orders are given to the agent |
 | G3 Live tracking (SSE) | Done |
