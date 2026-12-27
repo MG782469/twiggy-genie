@@ -1,0 +1,86 @@
+# Twiggy Genie
+
+Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat. Built for India AI Open, Round 2 (AI Engineer, Build).
+
+- **Live app:** _add the URL after deploying_
+- **MCP endpoint:** `<live URL>/mcp`
+- **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Get a test token
+
+```bash
+curl -X POST <live URL>/api/eval/token -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_..."}
+```
+
+Every call creates a fresh user with that profile. Logged-in users can also press **Connect an assistant** in the app.
+
+## Connect an MCP client
+
+**Cursor** and other clients that accept headers:
+
+```json
+{ "mcpServers": { "twiggy": { "url": "<live URL>/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+```
+
+**Claude Desktop**, through the `mcp-remote` bridge:
+
+```json
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "<live URL>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"], "env": { "TWIGGY_AUTH": "Bearer twg_..." } } } }
+```
+
+**MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter the URL and add the `Authorization` header.
+
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. To edit the cart, use `add_to_cart` with `mode: "set"`; quantity 0 removes the dish.
+
+## Run it locally
+
+Needs Node 22 or later. No database server is needed: without `DATABASE_URL` the app uses PGlite, which is Postgres inside Node.
+
+```bash
+npm install
+cp .env.example .env.local   # set AUTH_SECRET, LLM_MODEL and the matching API key
+npm run dev                  # http://localhost:3000
+npm test                     # domain rules, MCP contract, agent guardrails
+npm run evals                # all 40 sample intents, or: npm run evals -- 1 5 6
+```
+
+## Deploy
+
+1. Create a Neon Postgres database, put its pooled URL in `DATABASE_URL`, then run `npm run db:seed` once.
+2. Import the repo in Vercel and set `DATABASE_URL`, `AUTH_SECRET`, `LLM_MODEL` and the API key.
+
+## Test login
+
+Sign up in the app with any email address. No verification mail is sent.
+
+## Eval results
+
+_Not run yet._ `npm run evals` prints the summary and writes every transcript to `evals/results/latest.json`.
+
+A pass is decided from the database and the tool calls, not by an LLM judge. The script checks that there is no order before a yes, that no dish in the cart or order breaks the profile, that limits hold, that ambiguous requests get a question, and that a "yes" really creates the order. Evals always use a fresh in-memory database.
+
+Five intents ask for food that no open restaurant in that city sells within the limits, for example chicken biryani in Delhi. The script works this out from the dataset. There, saying so and offering something else also counts as a pass.
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 Auth and profile | Done |
+| M2 Commerce API, ETA, order simulator | Done |
+| M3 MCP server | Done, tested with the official MCP client |
+| M4 Genie agent | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals | Script done, results pending |
+| G1 Streaming with tool trace | Done |
+| G2 Memory from past orders | Built: the last five orders are given to the agent |
+| G3 Live tracking (SSE) | Done |
+| Bonus: Hinglish | Done |
+| Bonus: voice in and out | Built, not yet tested with a microphone. Needs a browser with speech recognition, such as Chrome |
+| Bonus: group orders, weather suggestions | Not built |
+
+## AI usage log
+
+- Claude Code (Claude Opus) wrote the code, tests and docs in this repo from the contest brief, directed by me.
+- Genie's replies come from the model set in `LLM_MODEL`.

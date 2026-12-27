@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ink: #1d1b2e;
+  --muted: #666379;
+  --line: #dfdde8;
+  --ground: #f3f2f7;
+  --panel: #ffffff;
+  --chilli: #c8202f;
+  --chilli-soft: #fcebec;
+  --veg: #16803c;
+  --egg: #b7791f;
+  --nonveg: #a3341f;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-chilli: var(--chilli);
+  --color-chilli-soft: var(--chilli-soft);
+  --font-sans: var(--font-anek);
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-anek), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+:focus-visible { outline: 2px solid var(--chilli); outline-offset: 2px; }
+
+@layer components {
+  .field { @apply w-full rounded-lg border border-line bg-panel px-3 py-2; }
+  .btn { @apply rounded-lg px-4 py-2 font-semibold; }
+  .btn-main { @apply bg-chilli text-white hover:brightness-90; }
+  .btn-quiet { @apply border border-line bg-panel hover:bg-ground; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thinking i { animation: blink 1.2s infinite; }
+  .thinking i:nth-child(2) { animation-delay: 0.2s; }
+  .thinking i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+}
