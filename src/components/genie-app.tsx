@@ -41,6 +41,10 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
   const { messages, sendMessage, status, error, regenerate, stop } = useChat({ transport });
   const busy = status === "submitted" || status === "streaming";
 
+  // Between two tools nothing new appears for a while, so say that Genie is still working.
+  const lastPart = messages.at(-1)?.role === "assistant" ? messages.at(-1)?.parts.at(-1) : undefined;
+  const thinking = busy && !(lastPart?.type === "text" && lastPart.text);
+
   const send = useCallback((text: string) => {
     if (!text.trim()) return;
     setInput("");
@@ -103,7 +107,7 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
             {messages.map((m, index) => (
               <Message key={m.id} message={m} last={index === messages.length - 1 && !busy} onReply={send} />
             ))}
-            {status === "submitted" && <p className="thinking text-muted" role="status">Genie is thinking<i>.</i><i>.</i><i>.</i></p>}
+            {thinking && <p className="thinking text-muted" role="status">Genie is thinking<i>.</i><i>.</i><i>.</i></p>}
             {error && (
               <p role="alert" className="rounded-lg bg-chilli-soft px-3 py-2 text-chilli">
                 {/^[\w '.,]{1,120}$/.test(error.message) ? error.message : "Genie could not answer."}{" "}

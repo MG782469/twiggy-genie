@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![CI](https://github.com/MG782469/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/MG782469/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat. Built for India AI Open, Round 2 (AI Engineer, Build).
 
 - **Live app:** https://twiggy-genie-eta-sable.vercel.app
@@ -34,6 +36,21 @@ Every call creates a fresh user with that profile. Logged-in users can also pres
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. To edit the cart, use `add_to_cart` with `mode: "set"`; quantity 0 removes the dish.
 
+## Commerce API
+
+The same rules as the MCP tools, as JSON over REST. Send the bearer token, or the session cookie from `/api/login`.
+
+| Request | Does |
+|---|---|
+| `GET /api/restaurants?cuisine=&veg_only=&max_price=&min_rating=&max_eta_minutes=&sort_by=` | Search with filters |
+| `GET /api/restaurants/{id}/menu` | One menu |
+| `GET` or `POST /api/cart` | Read or edit the cart |
+| `POST /api/orders/preview` | Preview and confirmation id |
+| `POST /api/orders`, `GET /api/orders` | Place an order, list past orders |
+| `GET /api/orders/{id}/stream` | Live status (SSE) |
+| `POST /api/orders/{id}/cancel` | Cancel before preparing starts |
+| `POST /api/signup`, `/api/login`, `/api/logout`, `GET` or `PUT /api/me` | Account and profile |
+
 ## Run it locally
 
 Needs Node 22 or later. No database server is needed: without `DATABASE_URL` the app uses PGlite, which is Postgres inside Node.
@@ -42,7 +59,7 @@ Needs Node 22 or later. No database server is needed: without `DATABASE_URL` the
 npm install
 cp .env.example .env.local   # set AUTH_SECRET, LLM_MODEL and the matching API key
 npm run dev                  # http://localhost:3000
-npm test                     # domain rules, MCP contract, agent guardrails
+npm test                     # domain rules, MCP contract, agent guardrails, accounts, group orders
 npm run evals                # all 40 sample intents, or: npm run evals -- 1 5 6
 ```
 
@@ -77,6 +94,7 @@ Last complete run: 27 December 2026, all 40 sample intents, commit `9e8dd52`, on
 - **The one failure:** intent 37, "jain food, gluten free". Genie named two suitable dishes and asked which one, instead of showing a preview.
 - **The slow p95** comes from waiting for the free tier's limit of 15 requests per minute.
 - **After that run** the profile budget guard, better search words and a prompt change were added. A rerun on that code stopped when the free daily quota ran out. Of 32 intents tried, 29 passed, two crashed on the quota and one failed (intent 22: a preview was refused because Genie treated the default budget as a hard limit). That was fixed and intent 22 passes since, but there is no complete 40-intent run on the newest commit yet.
+- **Also after that run:** a preview is now forced after every cart change, and Groq models were added as a fallback. These have tests (`tests/genie.test.ts`) and a three-message order was run on Groq, but not the 40 intents.
 
 `npm run evals` prints the summary and writes every transcript to [`evals/results/latest.json`](evals/results/latest.json). A full run needs about 200 model calls.
 
@@ -104,5 +122,16 @@ Five intents ask for food that no open restaurant in that city sells within the 
 
 ## AI usage log
 
-- Claude Code (Claude Opus) wrote the code, tests and docs in this repo from the contest brief, directed by me.
-- Genie's replies come from the model set in `LLM_MODEL`.
+- **Where AI was used:** Claude Code (Claude Opus) wrote the code, tests and docs in this repo from the contest brief, directed by me. Genie's replies come from the models in `LLM_MODEL`.
+- **Where AI is not used:** no model decides what is safe, what a cart costs, whether an order may be placed, or whether an eval passed. That is all code.
+- **How its work was checked:** automated tests, the 40-intent evals, a live MCP check (`scripts/smoke.mjs`), and chats on the deployed app.
+
+Mistakes in the AI-written code that these checks caught:
+
+| Found by | Mistake | Fix |
+|---|---|---|
+| Evals | An empty search gave no reason, so the agent kept guessing | The search explains why it is empty |
+| Evals | A silent model hung a run | A time limit, then the next model |
+| Live chat | Genie said an order was on its way when it had been refused | The open preview is in the prompt, and success may only be claimed after the tool succeeded |
+| Live chat | After "make it two" there was no preview, so "yes" could not order | The agent loop forces another tool call after a cart change |
+| A trial on Groq | One oversized prompt crashed the chat | It goes to the next model, and old tool data is no longer sent |

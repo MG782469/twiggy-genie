@@ -28,7 +28,8 @@ One Next.js app. The important rule: **every path to an order goes through `src/
 
 ## Data model
 
-- `users`: login, address, diet, allergens, budget
+- `users`: login (bcrypt hash), address, diet, allergens, budget
+- `login_failures`: wrong passwords per email and IP address. After 10 in 15 minutes, login answers 429
 - `api_tokens`: SHA-256 hash of each bearer token
 - `restaurants`, `dishes`: the dataset, with its original ids
 - `carts`, `cart_items`: one cart per user, one restaurant per cart
@@ -48,6 +49,8 @@ A prompt can be talked out of a rule. A database row cannot. `place_order` runs 
 The transaction locks the cart first, so parallel calls create one order.
 
 Genie has one more check. The server notes when the user's message arrived, and refuses a preview made after that. The model therefore cannot preview and order in the same turn: the user must have replied in between. For outside assistants we cannot see the chat, so there the id proves that a preview happened, and showing it is the assistant's job.
+
+A "yes" needs a preview to refer to. After a tool puts food in the cart, `prepareStep` in `genie.ts` sets the tool choice to "required", so the model cannot reply before it calls another tool, normally `preview_order`. This began as a prompt rule, but a small model skipped it after "make it two" and the next "yes" had nothing to confirm.
 
 Above ₹2,000 the first `place_order` is always refused and recorded, even if the client already claims a second yes.
 
@@ -89,6 +92,8 @@ The run also showed that a silent model could hang a chat. Each model call now h
 
 `LLM_MODEL` is a list. Each call goes to the first model that is not resting. A model that answers with a rate limit rests for as long as it asked, at most 10 minutes, so later calls skip it at once. If all are resting, all are tried again.
 
+Groq's free tier allows about 8,000 tokens a minute per model, and a chat with old search results in it used 5,000 per call. For Groq only, tool data of earlier turns is dropped, because the prompt already has the cart and the open preview. In one trial each, three messages sent back to back took 5, 54 and 42 seconds before this and 9, 10 and 16 after.
+
 ## Trade-offs
 
 - **Free models.** Gemini allows 500 requests a day per model and Groq 100, and one reply uses two to five. That is enough for a demo, not for real traffic. The MCP server uses no model, so it keeps working when the chat has no quota left.
@@ -101,4 +106,4 @@ The run also showed that a silent model could hang a chat. Each model call now h
 - **Genie uses the MCP server in memory**, not over HTTP: same tools and schemas, one network hop less.
 - **Stateless MCP**: no server push, but any instance can answer any request.
 - **Chat history stays in the browser.** Orders and carts are in the database, so a refresh loses the conversation, not the food.
-- **Not built:** rate limiting on public endpoints, and OAuth for MCP clients that cannot send a header.
+- **Not built:** rate limiting beyond login, and OAuth for MCP clients that cannot send a header.
