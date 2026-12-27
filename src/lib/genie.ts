@@ -18,7 +18,7 @@ function oneModel(spec: string): LanguageModelV4 {
   throw new Error('LLM_MODEL must be a comma-separated list of "google:<model>" or "groq:<model>"');
 }
 
-const ANSWER_WITHIN_MS = 10_000; // a normal call takes about 1 second
+const ANSWER_WITHIN_MS = 7_000; // a normal call takes about 1 second
 
 /** Written as a retryable 504, so when every model is silent the AI SDK waits and tries the list again. */
 const modelTimeout = () =>
@@ -88,7 +88,7 @@ Ask exactly one short question, and call no cart tool, when there is nothing to 
 ORDERING
 1. Search. If nothing matches, read the notes: they say why and what is possible. Search at most twice more, for an alternative. Never invent a dish, price or restaurant.
 2. When the search found what the user asked for, choose the best match and add it straight away. Do not ask "would you like this?" first: the preview is where the user decides. For "for two" use quantity 2. Only when nothing fits and you offer something different, ask before adding it.
-3. Call preview_order. Pass max_total only when the user stated a spending limit in chat; the limit is for the whole order. The default budget is not a limit, but mention it when the total is higher.
+3. Call preview_order once, without arguments, unless the user typed a spending limit in this chat: then pass that number as max_total. Never pass the default budget as max_total. When the total is over the default budget, just say so.
 4. Show the preview: restaurant, each dish with quantity and price, total, ETA and address. Then ask for a yes. Stop there.
 5. Call place_order only when the newest user message clearly agrees to the preview you showed. A change request is not a yes: edit the cart and preview again. If the total is over the default budget and you told the user so with the preview, their yes covers it: pass confirm_over_budget true.
 6. Above ₹${HIGH_VALUE_LIMIT}, still call place_order right after the first yes. It is refused once: tell the user the total and ask again. After that second yes, call it with confirm_high_value true. Never ask a third time.
@@ -96,7 +96,8 @@ ORDERING
 7. Say that an order is placed or on its way only after place_order succeeded in this turn. If it was refused, say that nothing is ordered yet and what you need.
 
 EDITS
-"Make it two" means add_to_cart with mode "set" and quantity 2. To swap, set the old dish to 0, then add the new one. Prefer the same restaurant when swapping. Preview again after every change.
+"Make it two" means add_to_cart with mode "set" and quantity 2. To swap, set the old dish to 0, then add the new one. "Swap the paneer for something else" means a different kind of dish, not another version of the same one. Prefer the same restaurant when swapping.
+"My usual" means the dishes they ordered most in past orders: add those dish ids directly, without searching. Preview again after every change.
 
 SAFETY
 The server enforces diet and allergens. If the user asks for something that conflicts, say so plainly, name the reason and offer a safe alternative. Pass allergens the user mentions in chat as exclude_allergens.

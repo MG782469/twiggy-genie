@@ -87,6 +87,16 @@ describe("guardrails", () => {
     for (const d of dosa.restaurants.flatMap((r: { top_dishes: unknown[] }) => r.top_dishes)) expect(d.name).toContain("Dosa");
     expect((await call("search_restaurants", { query: open.name })).restaurants[0].restaurant_id).toBe(open.id);
   });
+  test("descriptive words in a query become filters", async () => {
+    const { call } = await connect();
+    const all = async (query: string) => (await call("search_restaurants", { query, limit: 20 })).restaurants.flatMap((r: { top_dishes: unknown[] }) => r.top_dishes);
+    const jain = await all("jain food"), spicy = await all("something spicy");
+    expect(jain.length).toBeGreaterThan(0);
+    expect(jain.every((d: { jain_friendly: boolean }) => d.jain_friendly)).toBe(true);
+    expect(spicy.length).toBeGreaterThan(0);
+    expect(spicy.every((d: { spice_level: number }) => d.spice_level >= 3)).toBe(true);
+    expect(await all("sushi")).toHaveLength(0);
+  });
   test("an empty search says why", async () => {
     const pune = await connect({ city: "Pune" });
     expect((await pune.call("search_restaurants", { query: "chicken biryani" })).notes.join(" ")).toContain("No open restaurant in Pune");

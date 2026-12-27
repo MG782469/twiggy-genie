@@ -76,7 +76,7 @@ async function runIntent(intent: Intent) {
       tokensOut += result.usage.outputTokens ?? 0;
       const tools = result.steps.flatMap((step) => step.toolCalls.map((call) => {
         const output = step.toolResults.find((r) => r.toolCallId === call.toolCallId)?.output as { isError?: boolean; content?: { text: string }[] } | undefined;
-        return { name: call.toolName, input: call.input, ...(output?.isError ? { error: JSON.parse(output.content![0].text).error.code } : {}) };
+        return { name: call.toolName, input: call.input, ...(output?.isError ? { error: /"code":"(\w+)"/.exec(output.content![0].text)?.[1] ?? "INVALID_ARGUMENTS" } : {}) };
       }));
       turns.push({ user: text, reply: result.text, tools });
       return turns.at(-1)!;

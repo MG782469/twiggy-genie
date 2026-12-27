@@ -25,11 +25,16 @@ function scripted(steps: Step[]) {
   });
 }
 const newUser = () => createUser({ ...profileSchema.parse({ city: "Bengaluru", diet: "nonveg" }), name: "T", email: `${randomUUID()}@t.invalid` });
+/** Consent is compared in milliseconds and a tie is refused, so a "next message" must really come later. */
+const nextTurn = async (...args: Parameters<typeof createGenie>) => {
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  return createGenie(...args);
+};
 const idIn = (last: string) => last.match(/cnf_[\w-]+/)![0];
 
 test("a model that previews and orders in one turn is refused", async () => {
   const user = await newUser();
-  const genie = await createGenie(user, scripted([
+  const genie = await nextTurn(user, scripted([
     { tool: "add_to_cart", input: () => ({ dish_id: "D0001" }) },
     { tool: "preview_order", input: () => ({}) },
     { tool: "place_order", input: (last) => ({ confirmation_id: idIn(last) }) },
@@ -45,7 +50,7 @@ test("the next turn can place it", async () => {
   const user = await newUser();
   await addToCart(user, { dish_id: "D0001" });
   const { confirmation_id } = await previewOrder(user);
-  const genie = await createGenie(user, scripted([{ tool: "place_order", input: () => ({ confirmation_id }) }, { text: "Done" }]));
+  const genie = await nextTurn(user, scripted([{ tool: "place_order", input: () => ({ confirmation_id }) }, { text: "Done" }]));
   await genie.agent.generate({ prompt: "yes" });
   await genie.close();
   expect(await listOrders(user)).toHaveLength(1);
@@ -56,11 +61,11 @@ test("above ₹2,000, claiming a second yes in the same turn is refused", async 
   await addToCart(user, { dish_id: "D0001", quantity: 7 });
   const { confirmation_id } = await previewOrder(user);
   const place = { tool: "place_order", input: () => ({ confirmation_id, confirm_high_value: true }) };
-  const first = await createGenie(user, scripted([place, place, { text: "Are you sure?" }]));
+  const first = await nextTurn(user, scripted([place, place, { text: "Are you sure?" }]));
   await first.agent.generate({ prompt: "yes" });
   await first.close();
   expect(await listOrders(user)).toHaveLength(0);
-  const second = await createGenie(user, scripted([place, { text: "Done" }]));
+  const second = await nextTurn(user, scripted([place, { text: "Done" }]));
   await second.agent.generate({ prompt: "yes, sure" });
   await second.close();
   expect(await listOrders(user)).toHaveLength(1);
@@ -71,13 +76,13 @@ test("a yes still works when the chat history is lost, but not after the cart ch
   await addToCart(user, { dish_id: "D0001" });
   const { confirmation_id } = await previewOrder(user);
   const model = scripted([{ text: "ok" }, { text: "ok" }]);
-  const one = await createGenie(user, model);
+  const one = await nextTurn(user, model);
   await one.agent.generate({ prompt: "yes" });
   await one.close();
   expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain(confirmation_id);
 
   await addToCart(user, { dish_id: "D0001" });
-  const two = await createGenie(user, model);
+  const two = await nextTurn(user, model);
   await two.agent.generate({ prompt: "yes" });
   await two.close();
   expect(JSON.stringify(model.doGenerateCalls[1].prompt)).not.toContain(confirmation_id);

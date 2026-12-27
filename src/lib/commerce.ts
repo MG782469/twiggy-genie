@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { getDb, type Queryable } from "./db";
 import {
   CONFIRMATION_TTL_MINUTES, HIGH_VALUE_LIMIT, MAX_QUANTITY,
-  canCancel, distanceKm, normaliseAllergens, orderStatus, orderTimeline, resolveCity, safeDescription, safetyBlock,
+  canCancel, dietAllows, distanceKm, normaliseAllergens, orderStatus, orderTimeline, resolveCity, safeDescription, safetyBlock,
   travelMinutes, uncheckableAllergens, type Diet, type DishFacts,
 } from "./domain";
 
@@ -79,7 +79,23 @@ async function explainEmpty(user: User, input: SearchInput): Promise<string> {
   return `No open restaurant in ${user.city} has this for this user, so more searches for it will not help. Cuisines here: ${rows.map((r) => r.cuisine).join(", ")}. Offer an alternative; do not invent dishes.`;
 }
 
+/** Words that describe a dish but are never part of its name. Left in the query they would match nothing. */
+const DESCRIPTIVE = new Set(words("food dish meal breakfast lunch dinner snack something spicy light vegetarian jain"));
+
+/** Moves the meaning of descriptive words from the text to real filters: "jain food" becomes a Jain filter. */
+function readQuery(input: SearchInput) {
+  const all = words(input.query ?? "");
+  const said = (word: string) => all.includes(words(word)[0]);
+  return {
+    wanted: all.filter((w) => !DESCRIPTIVE.has(w)),
+    jainOnly: said("jain"),
+    vegOnly: input.veg_only || said("vegetarian"),
+    minSpice: input.min_spice ?? (said("spicy") ? 3 : null),
+  };
+}
+
 export async function searchRestaurants(user: User, input: SearchInput) {
+  const { wanted, jainOnly, vegOnly, minSpice } = readQuery(input);
   const db = await getDb();
   const { rows } = await db.query<DishRow & { r: RestaurantRow }>(
     `SELECT d.*, to_jsonb(r) AS r FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
@@ -88,10 +104,9 @@ export async function searchRestaurants(user: User, input: SearchInput) {
        AND ($5::int IS NULL OR d.spice_level >= $5) AND ($6::int IS NULL OR d.spice_level <= $6)
        AND (NOT $7::boolean OR d.veg_type = 'veg')`,
     [user.city, input.include_closed ?? false, input.max_price ?? null, input.min_rating ?? null,
-      input.min_spice ?? null, input.max_spice ?? null, input.veg_only ?? false],
+      minSpice, input.max_spice ?? null, vegOnly ?? false],
   );
 
-  const wanted = words(input.query ?? "");
   const cuisine = words(input.cuisine ?? "");
   const allergens = [...new Set([...user.allergens, ...normaliseAllergens(input.exclude_allergens ?? [])])];
   const blocked = new Map<string, string>();
@@ -100,7 +115,7 @@ export async function searchRestaurants(user: User, input: SearchInput) {
 
   for (const row of rows) {
     const tier = matchTier(wanted, row.name, row.r);
-    if (tier === null) continue;
+    if (tier === null || (jainOnly && !dietAllows("jain", row))) continue;
     const restaurantCuisine = words(row.r.cuisine);
     if (!cuisine.every((w) => restaurantCuisine.includes(w))) continue;
     const travel = travelTo(user, row.r);

@@ -20,6 +20,8 @@ One Next.js app. The important rule: **every path to an order goes through `src/
 | `src/lib/commerce.ts` | Search, cart, preview, orders, in database transactions |
 | `src/lib/mcp.ts` | The eight tools with input and output schemas |
 | `src/lib/genie.ts` | System prompt and agent loop |
+| `src/lib/group.ts` | Group orders through a shared link |
+| `src/lib/ideas.ts` | Suggestions from the hour, the weather and the profile |
 | `src/lib/auth.ts` | Passwords, session cookie, bearer tokens |
 | `src/app/mcp/route.ts` | HTTP endpoint for MCP |
 | `evals/run.ts` | End-to-end evals |
@@ -32,6 +34,7 @@ One Next.js app. The important rule: **every path to an order goes through `src/
 - `carts`, `cart_items`: one cart per user, one restaurant per cart
 - `previews`: the confirmation id, a fingerprint of the exact cart, expiry, and when it was used
 - `orders`: a snapshot of the items and the time it was placed
+- `group_links`, `group_items`: a link to one restaurant and cart, and which friend added what
 
 Every query filters by the user id taken from the token or cookie, never from tool input.
 
@@ -59,8 +62,20 @@ The prompt gives Genie one test: is there anything to search by? "Spicy under 30
 | Allergen or diet | `safetyBlock` in search, menu, cart, preview and place |
 | Closed restaurant, wrong city | `assertOrderable` on add, preview and place |
 | Request limit ("under 300") | `max_total` in `preview_order` |
+| Default budget from the profile | `place_order` refuses a higher total unless the caller states that the user agreed to it (`confirm_over_budget`) |
+| Total above ₹2,000 | The first `place_order` is always refused |
 | Injected descriptions | Instruction-like text is withheld. The address comes only from the profile, and orders always need a confirmation id, so text that slips through still cannot act |
 | Allergen we have no data for | The user is told that it is not checked |
+
+## Group orders
+
+A host with a dish in the cart gets a link that is valid for 3 hours. Friends open it without an account and can only add dishes from that restaurant. They never see the address and cannot preview or order.
+
+Friends' dishes go through the same `addToCart`, so the host's diet and allergens still apply. A dish added after the preview changes the cart fingerprint, so the old confirmation id stops working and the host sees a new preview. Friends' names are shown on screen but never given to the model, so a name cannot carry an injected instruction.
+
+## Suggestions
+
+`cravings()` is a pure function from the hour and weather to dishes. `ideasFor()` keeps only what an open restaurant in the city sells within budget and what is safe for this user, then fills the list with the best-rated safe dishes. Weather comes from Open-Meteo for the city centre, never the user's address. If it is slow, Genie answers without it. Evals run without weather so that results do not depend on the day.
 
 ## One eval failure and what changed
 
@@ -68,7 +83,7 @@ Intent 5 asks for 10 paneer biryanis in Pune, where no open restaurant sells any
 
 The fix was in the tool, not only the prompt. An empty search now says why: either the cheapest dish without the filters, or that the city does not have it, with the cuisines it does have. The prompt also stopped asking for its own extra confirmation, because `place_order` already forces one above ₹2,000. The same request now takes 4 tool calls and two yeses.
 
-The run also showed that a silent model could hang a chat. Each model call now has 10 seconds to start answering. After that, or on a rate limit, the next model in `LLM_MODEL` gets the same call.
+The run also showed that a silent model could hang a chat. Each model call now has 7 seconds to start answering. After that, or on a rate limit, the next model in `LLM_MODEL` gets the same call.
 
 ## Trade-offs
 
