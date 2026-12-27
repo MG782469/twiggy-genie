@@ -54,6 +54,8 @@ A "yes" needs a preview to refer to. After a tool puts food in the cart, `prepar
 
 The reverse also happened: a small model answered "haan kar do" with "order confirmed" without ordering. So when a preview is open and the message sounds like a yes (`soundsLikeYes`), the first step must be a tool call. Reading the yes only forces a tool call. Whether an order is allowed is still decided in `place_order`.
 
+A model may also ask for `add_to_cart` and `preview_order` in one step. The AI SDK runs such calls together, so a preview once showed the cart from before the change. `oneAtATime` runs them in the order asked. The page also compares the preview with the cart: when they differ, the order button is replaced by "Show the new preview".
+
 Above ₹2,000 the first `place_order` is always refused and recorded, even if the client already claims a second yes.
 
 ## Ask or act

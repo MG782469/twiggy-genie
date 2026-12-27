@@ -190,3 +190,27 @@ test("a yes to an open preview cannot be answered without a tool, other messages
   await expect(liar.agent.generate({ prompt: "haan kar do" })).rejects.toThrow("tool choice was required");
   await liar.close();
 });
+
+test.each([["add_to_cart", "preview_order"], ["preview_order", "add_to_cart"]])("%s and %s in one step still end in a preview of the new cart", async (...names) => {
+  const user = await newUser();
+  await addToCart(user, { dish_id: "D0002" });
+  const inputs: Record<string, object> = { add_to_cart: { dish_id: "D0001" }, preview_order: {} };
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
+  const choices: unknown[] = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async ({ toolChoice }) => {
+      choices.push(toolChoice?.type);
+      const calls = choices.length === 1 ? names : toolChoice?.type === "required" ? ["preview_order"] : [];
+      return {
+        content: calls.length ? calls.map((toolName, i) => ({ type: "tool-call" as const, toolCallId: `p${choices.length}${i}`, toolName, input: JSON.stringify(inputs[toolName]) })) : [{ type: "text" as const, text: "Shall I order?" }],
+        finishReason: { unified: calls.length ? "tool-calls" as const : "stop" as const, raw: "" }, usage, warnings: [],
+      };
+    },
+  });
+  const genie = await nextTurn(user, model);
+  const { steps } = await genie.agent.generate({ prompt: "replace it with a dosa" });
+  await genie.close();
+  const preview = steps.flatMap((s) => s.toolResults).findLast((r) => r.toolName === "preview_order")!.output as { structuredContent: { items: { dish_id: string }[] } };
+  expect(preview.structuredContent.items.map((i) => i.dish_id)).toEqual(["D0001", "D0002"]);
+  expect(choices[1]).toBe(names[0] === "add_to_cart" ? "auto" : "required");
+});

@@ -137,4 +137,5 @@ Mistakes in the AI-written code that these checks caught:
 | Edge-case tests | Huge numbers, decimals and broken characters gave a server error instead of a clear refusal | Handled in the SQL casts, the lookups and one error mapper |
 | 200 random "AI models" in Genie | A model could call `view_cart` after a change and still skip the preview | Only `preview_order` ends the forced tool calls |
 | Live chat | A small model answered "yes" with "order confirmed" but never ordered | A yes to an open preview must start with a tool call |
+| Looking at the UI | The preview card showed the old cart after a swap, because two tools ran at the same time | Tools of one chat run one by one, and the page hides the order button when the cart has changed |
 | A trial on Groq | One oversized prompt crashed the chat | It goes to the next model, and old tool data is no longer sent |

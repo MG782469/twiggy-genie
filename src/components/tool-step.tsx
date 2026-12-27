@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "./icons";
 
 export type ToolResult = { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { text?: string }[] };
 
@@ -36,9 +37,14 @@ export function ToolStep({ name, input, result, running }: { name: string; input
   const error = errorOf(result);
   return (
     <details className="text-sm text-muted">
-      <summary className="cursor-pointer">
-        <code className="mr-2 rounded bg-line/60 px-1.5 py-0.5 text-ink">{name}</code>
-        {running ? "Working…" : error ? <span className="text-chilli">Refused: {error}</span> : summary(name, input as Record<string, unknown>, result?.structuredContent)}
+      <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg py-1 hover:text-ink [&::-webkit-details-marker]:hidden">
+        <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-white ${running ? "live bg-turmeric" : error ? "bg-chilli" : "bg-veg"}`}>
+          {!running && <Icon name={error ? "close" : "check"} className="size-3" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          {running ? "Working…" : error ? <span className="text-chilli">Refused: {error}</span> : summary(name, input as Record<string, unknown>, result?.structuredContent)}
+        </span>
+        <code className="hidden shrink-0 rounded-md bg-line/60 px-1.5 text-xs leading-5 text-muted sm:block">{name}</code>
       </summary>
       <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-ink p-3 text-xs whitespace-pre-wrap text-white">
         {JSON.stringify({ input, output: result?.structuredContent ?? result?.content?.[0]?.text }, null, 2)}

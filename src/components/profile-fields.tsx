@@ -47,7 +47,7 @@ export function ProfileFields({ user }: { user?: PublicUser }) {
         <legend>Allergies</legend>
         <div className="mt-1 flex flex-wrap gap-2">
           {ALLERGENS.map((a) => (
-            <label key={a} className="cursor-pointer rounded-lg border border-line bg-panel px-3 py-1 has-checked:border-chilli has-checked:bg-chilli-soft has-checked:text-chilli">
+            <label key={a} className="cursor-pointer inline-flex min-h-11 items-center rounded-xl border border-line bg-panel px-3 transition-colors hover:border-muted/50 has-checked:border-chilli has-checked:bg-chilli-soft has-checked:text-chilli">
               <input type="checkbox" name="allergens" value={a} defaultChecked={user?.allergens.includes(a)} className="mr-2 accent-chilli" />
               {a.replace("_", " ")}
             </label>
