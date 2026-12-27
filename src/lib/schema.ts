@@ -77,4 +77,22 @@ CREATE TABLE IF NOT EXISTS orders (
   cancelled_at    timestamptz
 );
 CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id, placed_at DESC);
+
+-- A link that lets friends add dishes of one restaurant to the host's cart. It can never order.
+CREATE TABLE IF NOT EXISTS group_links (
+  id            text PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  restaurant_id text NOT NULL REFERENCES restaurants(id),
+  expires_at    timestamptz NOT NULL,
+  closed_at     timestamptz
+);
+CREATE INDEX IF NOT EXISTS group_links_user ON group_links(user_id);
+CREATE TABLE IF NOT EXISTS group_items (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  link_id     text NOT NULL REFERENCES group_links(id) ON DELETE CASCADE,
+  friend_name text NOT NULL,
+  dish_id     text NOT NULL REFERENCES dishes(id),
+  quantity    int NOT NULL CHECK (quantity BETWEEN 1 AND 20)
+);
+CREATE INDEX IF NOT EXISTS group_items_link ON group_items(link_id);
 `;

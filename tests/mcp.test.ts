@@ -168,6 +168,16 @@ describe("confirmation", () => {
     await (await getDb()).query("UPDATE previews SET expires_at = now() - interval '1 second' WHERE id = $1", [second]);
     expect((await call("place_order", { confirmation_id: second })).error.code).toBe("CONFIRMATION_EXPIRED");
   });
+  test("a total over the profile budget needs an explicit yes to that", async () => {
+    const { client, call } = await connect({ budget: 300 });
+    expect(client.getInstructions()).toContain("default budget ₹300");
+    const dish = dishes.find((d) => d.restaurant_id === open.id && d.price > 150 && d.price <= 300)!;
+    await call("add_to_cart", { dish_id: dish.id, quantity: 2 });
+    const { confirmation_id, over_budget } = await call("preview_order");
+    expect(over_budget).toBe(true);
+    expect((await call("place_order", { confirmation_id })).error.code).toBe("OVER_BUDGET_CONFIRMATION_REQUIRED");
+    expect((await call("place_order", { confirmation_id, confirm_over_budget: true })).status).toBe("PLACED");
+  });
   test("above ₹2,000 the first place_order is refused even if the client claims a second yes", async () => {
     const { call } = await connect();
     await call("add_to_cart", { dish_id: cheap.id, quantity: Math.ceil(2100 / cheap.price) });

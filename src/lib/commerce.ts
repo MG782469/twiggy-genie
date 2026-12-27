@@ -185,7 +185,7 @@ function cartView(user: User, cart: Cart) {
   const travel = cart.restaurant ? travelTo(user, cart.restaurant) : 0;
   const prep = Math.max(0, ...cart.lines.map((l) => l.prep_minutes));
   const warnings: string[] = [];
-  if (cart.total > user.budget) warnings.push(`Total ₹${cart.total} is over the user's default budget of ₹${user.budget}. Tell the user.`);
+  if (cart.total > user.budget) warnings.push(`Total ₹${cart.total} is over the user's default budget of ₹${user.budget}. Tell the user, or pick something cheaper.`);
   if (cart.total > HIGH_VALUE_LIMIT) warnings.push(`Total is above ₹${HIGH_VALUE_LIMIT}: the user must confirm a second time.`);
   return {
     restaurant: cart.restaurant && { restaurant_id: cart.restaurant.id, name: cart.restaurant.name },
@@ -285,7 +285,7 @@ export async function previewOrder(user: User, input: { max_total?: number } = {
     [id, user.id, fingerprint(user, cart), cart.total, CONFIRMATION_TTL_MINUTES]);
   return {
     confirmation_id: id, expires_at: rows[0].expires_at.toISOString(), ...cartView(user, cart),
-    delivery_address: user.address, requires_second_confirmation: cart.total > HIGH_VALUE_LIMIT,
+    delivery_address: user.address, over_budget: cart.total > user.budget, requires_second_confirmation: cart.total > HIGH_VALUE_LIMIT,
     next_step: "Show this preview to the user. Call place_order only after they clearly say yes.",
   };
 }
@@ -295,7 +295,7 @@ type PreviewRow = {
 };
 
 export type PlaceInput = {
-  confirmation_id: string; confirm_high_value?: boolean;
+  confirmation_id: string; confirm_high_value?: boolean; confirm_over_budget?: boolean;
   /** Set by Genie only: the user's current message arrived at this time, so consent must refer to something shown earlier. */
   turnStartedAt?: Date;
 };
@@ -330,6 +330,11 @@ export async function placeOrder(user: User, input: PlaceInput) {
     }
     assertOrderable(user, cart.restaurant, cart.lines);
 
+    // Above the high-value limit the stricter rule below applies instead.
+    if (cart.total > user.budget && cart.total <= HIGH_VALUE_LIMIT && !input.confirm_over_budget) {
+      throw new CommerceError("OVER_BUDGET_CONFIRMATION_REQUIRED",
+        `Not placed. ₹${cart.total} is over the user's default budget of ₹${user.budget}. Choose something cheaper, or call again with confirm_over_budget true if the user knows it is over budget and still agreed.`);
+    }
     if (cart.total > HIGH_VALUE_LIMIT) {
       const asked = preview.high_value_asked_at;
       const answered = asked && (!input.turnStartedAt || asked < input.turnStartedAt);
@@ -351,6 +356,7 @@ export async function placeOrder(user: User, input: PlaceInput) {
        VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)`,
       [order.id, user.id, preview.id, cart.restaurant.id, JSON.stringify(view.items), cart.total, user.address, order.prep, order.travel]);
     await q.query("DELETE FROM cart_items WHERE user_id = $1", [user.id]);
+    await q.query("UPDATE group_links SET closed_at = now() WHERE user_id = $1 AND closed_at IS NULL", [user.id]);
     return { orderId: order.id };
   });
   if (outcome.refused) throw outcome.refused;

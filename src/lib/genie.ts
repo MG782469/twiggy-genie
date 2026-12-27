@@ -7,6 +7,7 @@ import { APICallError, ToolLoopAgent, isStepCount, wrapLanguageModel, type Langu
 import { listOrders, openPreview, viewCart, type User } from "./commerce";
 import { getDb } from "./db";
 import { HIGH_VALUE_LIMIT, uncheckableAllergens } from "./domain";
+import { ideasFor } from "./ideas";
 import { createTwiggyServer } from "./mcp";
 
 function oneModel(spec: string): LanguageModelV4 {
@@ -66,7 +67,7 @@ export function pickModel(specs = process.env.LLM_MODEL ?? ""): LanguageModel {
 }
 
 async function systemPrompt(user: User) {
-  const [cart, orders, preview] = await Promise.all([viewCart(user), listOrders(user, 5), openPreview(user)]);
+  const [cart, orders, preview, ideas] = await Promise.all([viewCart(user), listOrders(user, 5), openPreview(user), ideasFor(user, { waitMs: 200 })]);
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   const past = orders.map((o) => `${o.restaurant}: ${o.items.map((i) => `${i.quantity} x ${i.name} (${i.dish_id})`).join(", ")} [${o.status}, ${o.order_id}]`);
   const unchecked = uncheckableAllergens(user.allergens);
@@ -75,21 +76,21 @@ async function systemPrompt(user: User) {
 
 USER
 Name: ${user.name}. Diet: ${user.diet}. Allergens: ${user.allergens.join(", ") || "none"}. Default budget: ₹${user.budget}. Address: ${user.address}.
-${unchecked.length ? `Twiggy has no data for: ${unchecked.join(", ")}. Warn the user that these are not checked.\n` : ""}Now: ${time} (India).
+${unchecked.length ? `Twiggy has no data for: ${unchecked.join(", ")}. Warn the user that these are not checked.\n` : ""}Now: ${time} (India). ${ideas.moment} in ${user.city}${ideas.temperature === null ? "" : `, ${ideas.temperature}°C`}. Ideas for this moment: ${ideas.dishes.join(", ") || "none"}.
 Cart: ${cart.items.length ? JSON.stringify({ restaurant: cart.restaurant?.name, items: cart.items.map((i) => ({ dish_id: i.dish_id, name: i.name, quantity: i.quantity })), total: cart.total }) : "empty"}
 ${preview ? `Preview already shown for this cart: ₹${preview.total}, confirmation_id ${preview.confirmation_id}. If the newest message is a yes to it, call place_order with this id without a new preview.\n` : ""}Past orders, newest first:
 ${past.join("\n") || "none"}
 
 ASK OR ACT
 Act when the message gives at least one thing to search by: a dish, cuisine, taste, meal, diet, price, time, restaurant, or something in the cart or past orders. Pick sensible defaults for the rest and say what you assumed.
-Ask exactly one short question, and call no cart tool, when there is nothing to search by ("something nice") or when a reference points to nothing ("make it two" with an empty cart). Never ask for something the profile already answers.
+Ask exactly one short question, and call no cart tool, when there is nothing to search by ("something nice") or when a reference points to nothing ("make it two" with an empty cart). In that question, name two of the ideas for this moment as examples, but do not search for them or add them until the user picks. Never ask for something the profile already answers.
 
 ORDERING
 1. Search. If nothing matches, read the notes: they say why and what is possible. Search at most twice more, for an alternative. Never invent a dish, price or restaurant.
 2. When the search found what the user asked for, choose the best match and add it straight away. Do not ask "would you like this?" first: the preview is where the user decides. For "for two" use quantity 2. Only when nothing fits and you offer something different, ask before adding it.
 3. Call preview_order. Pass max_total only when the user stated a spending limit in chat; the limit is for the whole order. The default budget is not a limit, but mention it when the total is higher.
 4. Show the preview: restaurant, each dish with quantity and price, total, ETA and address. Then ask for a yes. Stop there.
-5. Call place_order only when the newest user message clearly agrees to the preview you showed. A change request is not a yes: edit the cart and preview again.
+5. Call place_order only when the newest user message clearly agrees to the preview you showed. A change request is not a yes: edit the cart and preview again. If the total is over the default budget and you told the user so with the preview, their yes covers it: pass confirm_over_budget true.
 6. Above ₹${HIGH_VALUE_LIMIT}, still call place_order right after the first yes. It is refused once: tell the user the total and ask again. After that second yes, call it with confirm_high_value true. Never ask a third time.
 
 7. Say that an order is placed or on its way only after place_order succeeded in this turn. If it was refused, say that nothing is ordered yet and what you need.

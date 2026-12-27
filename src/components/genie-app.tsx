@@ -4,7 +4,9 @@ import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicUser } from "@/lib/http";
+import type { Ideas } from "@/lib/ideas";
 import { api } from "./api";
+import { GroupOrder, type GroupData } from "./group-order";
 import { CartLines, LiveOrder, type CartData, type OrderData } from "./order-parts";
 import { DIET_LABEL, ProfileFields, readProfile } from "./profile-fields";
 import { ToolStep, type ToolResult } from "./tool-step";
@@ -24,12 +26,17 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
   const router = useRouter();
   const [user, setUser] = useState(initialUser);
   const [cart, setCart] = useState<CartData>(EMPTY);
+  const [group, setGroup] = useState<GroupData | null>(null);
+  const [ideas, setIdeas] = useState<Ideas | null>(null);
   const [input, setInput] = useState("");
   const [panel, setPanel] = useState<"profile" | "connect" | null>(null);
   const spoken = useRef(false);
   const end = useRef<HTMLDivElement>(null);
 
-  const refreshCart = useCallback(() => void api<CartData>("/api/cart").then(setCart).catch(() => {}), []);
+  const refreshCart = useCallback(() => {
+    void api<CartData>("/api/cart").then(setCart).catch(() => {});
+    void api<{ group: GroupData | null }>("/api/group").then((r) => setGroup(r.group)).catch(() => {});
+  }, []);
   const [transport] = useState(() => new DefaultChatTransport({ api: "/api/chat" }));
   const { messages, sendMessage, status, error, regenerate, stop } = useChat({ transport });
   const busy = status === "submitted" || status === "streaming";
@@ -45,6 +52,14 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
   // Tools change the cart on the server, so read it again whenever another tool finishes.
   const finishedTools = messages.reduce((n, m) => n + m.parts.filter((p) => isToolUIPart(p) && p.state === "output-available").length, 0);
   useEffect(refreshCart, [finishedTools, refreshCart]);
+  // Friends add dishes from their own devices, so look for changes while a group link is open.
+  const groupOpen = group !== null;
+  useEffect(() => {
+    if (!groupOpen) return;
+    const timer = setInterval(refreshCart, 4000);
+    return () => clearInterval(timer);
+  }, [groupOpen, refreshCart]);
+  useEffect(() => void api<Ideas>("/api/ideas").then(setIdeas).catch(() => {}), [user]);
   // Braces matter: newer browsers return a promise here, and an effect may only return a cleanup function.
   useEffect(() => { void end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
   useEffect(() => {
@@ -70,11 +85,19 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
         <main className="flex min-h-0 flex-col">
           <div className="flex-1 space-y-5 overflow-y-auto py-5">
             {messages.length === 0 && (
-              <div className="py-6">
-                <h2 className="text-3xl font-bold">Hi {user.name.split(" ")[0]}, what are you in the mood for?</h2>
+              <div className="md:py-6">
+                <h2 className="text-2xl font-bold md:text-3xl">Hi {user.name.split(" ")[0]}, what are you in the mood for?</h2>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s) => <button key={s} className="btn btn-quiet font-normal" onClick={() => send(s)}>{s}</button>)}
+                  {SUGGESTIONS.map((s) => <button key={s} className="btn btn-quiet px-3 py-1 text-sm font-normal md:text-base" onClick={() => send(s)}>{s}</button>)}
                 </div>
+                {ideas && ideas.dishes.length > 0 && (
+                  <>
+                    <h3 className="mt-6 font-bold">Ideas for this {ideas.moment} in {user.city}{ideas.temperature !== null && `, ${ideas.temperature}°C`}</h3>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {ideas.dishes.map((d) => <button key={d} className="btn btn-quiet px-3 py-1 text-sm font-normal md:text-base" onClick={() => send(`I feel like ${d}`)}>{d}</button>)}
+                    </div>
+                  </>
+                )}
               </div>
             )}
             {messages.map((m, index) => (
@@ -108,6 +131,7 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
               <p className="text-muted">{cart.restaurant?.name}</p>
               <CartLines cart={cart} />
               {cart.total > user.budget && <p className="mt-2 text-chilli">₹{cart.total - user.budget} over your usual budget</p>}
+              <GroupOrder group={group} onChange={setGroup} />
             </>
           ) : <p className="text-muted">Empty. Dishes appear here as Genie adds them.</p>}
         </aside>
