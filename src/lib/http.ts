@@ -1,5 +1,5 @@
 import { ZodError } from "zod";
-import { CommerceError, type User } from "./commerce";
+import { asRefusal, type User } from "./commerce";
 
 /** Wraps a REST handler: expected errors become JSON with a stable code, others are logged and hidden. */
 export function route<C = unknown>(handler: (req: Request, ctx: C) => Promise<Response>) {
@@ -7,7 +7,8 @@ export function route<C = unknown>(handler: (req: Request, ctx: C) => Promise<Re
     try {
       return await handler(req, ctx);
     } catch (error) {
-      if (error instanceof CommerceError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status });
+      const refusal = asRefusal(error);
+      if (refusal) return Response.json({ error: { code: refusal.code, message: refusal.message } }, { status: refusal.status });
       if (error instanceof ZodError || error instanceof SyntaxError) {
         const message = error instanceof ZodError ? error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ") : "Body is not valid JSON";
         return Response.json({ error: { code: "INVALID_INPUT", message } }, { status: 400 });

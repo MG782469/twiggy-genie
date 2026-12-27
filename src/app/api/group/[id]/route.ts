@@ -4,7 +4,7 @@ import { route } from "@/lib/http";
 
 type Ctx = { params: Promise<{ id: string }> };
 const schema = z.object({
-  friend_name: z.string().trim().min(1).max(30), dish_id: z.string().max(20), quantity: z.number().int().min(1).max(5).default(1),
+  friend_name: z.string().trim().min(1).max(30).regex(/^\P{Cc}*$/u, "has a character that is not allowed"), dish_id: z.string().max(20), quantity: z.number().int().min(1).max(5).default(1),
 });
 
 /** No login: the unguessable id is the permission, and it only allows adding dishes. */

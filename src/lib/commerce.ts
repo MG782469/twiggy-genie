@@ -23,6 +23,13 @@ export class CommerceError extends Error {
   }
 }
 
+/** The refusal to show for an error, or null when it is a real failure that must be logged. */
+export function asRefusal(error: unknown): CommerceError | null {
+  if (error instanceof CommerceError) return error;
+  // Postgres code 22021: text it cannot store, such as a NUL character.
+  return (error as { code?: unknown } | null)?.code === "22021" ? new CommerceError("INVALID_INPUT", "The text contains a character that is not allowed.", 400) : null;
+}
+
 type RestaurantRow = {
   id: string; name: string; city: string; cuisine: string; description: string;
   lat: number; lng: number; rating: number; open_hours: string; is_open: boolean;
@@ -102,8 +109,8 @@ export async function searchRestaurants(user: User, input: SearchInput) {
   const { rows } = await db.query<DishRow & { r: RestaurantRow }>(
     `SELECT d.*, to_jsonb(r) AS r FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
      WHERE r.city = $1 AND (r.is_open OR $2::boolean)
-       AND ($3::int IS NULL OR d.price <= $3) AND ($4::real IS NULL OR r.rating >= $4)
-       AND ($5::int IS NULL OR d.spice_level >= $5) AND ($6::int IS NULL OR d.spice_level <= $6)
+       AND ($3::numeric IS NULL OR d.price <= $3) AND ($4::numeric IS NULL OR r.rating::numeric >= $4)
+       AND ($5::numeric IS NULL OR d.spice_level >= $5) AND ($6::numeric IS NULL OR d.spice_level <= $6)
        AND (NOT $7::boolean OR d.veg_type = 'veg')`,
     [user.city, input.include_closed ?? false, input.max_price ?? null, input.min_rating ?? null,
       minSpice, input.max_spice ?? null, vegOnly ?? false],

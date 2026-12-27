@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
-  CommerceError, addToCart, cancelOrder, getMenu, placeOrder, previewOrder, searchRestaurants, trackOrder, viewCart, type User,
+  addToCart, asRefusal, cancelOrder, getMenu, placeOrder, previewOrder, searchRestaurants, trackOrder, viewCart, type User,
 } from "./commerce";
 import { HIGH_VALUE_LIMIT, MAX_QUANTITY, ORDER_STATUSES } from "./domain";
 
@@ -40,9 +40,9 @@ async function reply<T extends object>(work: Promise<T>) {
     const data = await work;
     return { content: [{ type: "text" as const, text: JSON.stringify(data) }], structuredContent: data as Record<string, unknown> };
   } catch (error) {
-    const known = error instanceof CommerceError;
+    const known = asRefusal(error);
     if (!known) console.error("MCP tool failed", error);
-    const body = { error: known ? { code: error.code, message: error.message } : { code: "INTERNAL", message: "Something went wrong. Try again." } };
+    const body = { error: known ? { code: known.code, message: known.message } : { code: "INTERNAL", message: "Something went wrong. Try again." } };
     return { isError: true, content: [{ type: "text" as const, text: JSON.stringify(body) }] };
   }
 }

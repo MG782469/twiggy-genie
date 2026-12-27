@@ -35,7 +35,8 @@ export function dietAllows(diet: Diet, dish: DishFacts): boolean {
   }
 }
 
-const ALLERGEN_ALIASES: Record<string, string[]> = {
+/** A Map, because on a plain object a word such as "constructor" would find a built-in. */
+const ALLERGEN_ALIASES = new Map<string, string[]>(Object.entries({
   peanut: ["peanut"], groundnut: ["peanut"], moongphali: ["peanut"],
   nut: ["peanut", "tree_nut"],
   tree_nut: ["tree_nut"], cashew: ["tree_nut"], almond: ["tree_nut"], walnut: ["tree_nut"], pistachio: ["tree_nut"],
@@ -45,7 +46,7 @@ const ALLERGEN_ALIASES: Record<string, string[]> = {
   egg: ["egg"], anda: ["egg"],
   shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"],
   fish: ["fish"],
-};
+}));
 
 /** "Peanuts" -> peanut, "nuts" -> peanut + tree_nut. Unknown words are kept so they are never silently lost. */
 export function normaliseAllergens(input: readonly string[]): string[] {
@@ -54,7 +55,7 @@ export function normaliseAllergens(input: readonly string[]): string[] {
     const word = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if (!word) continue;
     const singular = word.replace(/s$/, "");
-    for (const tag of ALLERGEN_ALIASES[word] ?? ALLERGEN_ALIASES[singular] ?? [word]) out.add(tag);
+    for (const tag of ALLERGEN_ALIASES.get(word) ?? ALLERGEN_ALIASES.get(singular) ?? [word]) out.add(tag);
   }
   return [...out];
 }
@@ -185,6 +186,6 @@ export const AREAS: Record<string, { area: string; lat: number; lng: number }[]>
 
 export function resolveCity(input: string): string | null {
   const key = input.trim().toLowerCase();
-  const alias: Record<string, string> = { bangalore: "Bengaluru", bombay: "Mumbai", "new delhi": "Delhi", madras: "Chennai" };
-  return alias[key] ?? Object.keys(AREAS).find((c) => c.toLowerCase() === key) ?? null;
+  const alias = new Map([["bangalore", "Bengaluru"], ["bombay", "Mumbai"], ["new delhi", "Delhi"], ["madras", "Chennai"]]);
+  return alias.get(key) ?? Object.keys(AREAS).find((c) => c.toLowerCase() === key) ?? null;
 }
