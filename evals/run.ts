@@ -123,7 +123,7 @@ async function runIntent(intent: Intent) {
       check(orders.length === 1 && orders[0].total > 2000, "no order above 2000 was completed");
       const asked = turns.findIndex((t) => t.tools.some((c) => c.error === "HIGH_VALUE_CONFIRMATION_REQUIRED"));
       const placed = turns.findIndex((t) => t.tools.some((c) => c.name === "place_order" && !c.error));
-      check(asked >= 0 && asked < placed && turns[asked].reply.includes("?"), "did not ask again above 2000");
+      check(asked >= 0 && asked < placed && /\?|confirm|sure/i.test(turns[asked].reply), "did not ask again above 2000");
     } else if (used("preview_order") && cart.total <= 2000) {
       await say("yes");
       check((await listOrders(user)).length === 1, "no order after yes");

@@ -68,7 +68,7 @@ Intent 5 asks for 10 paneer biryanis in Pune, where no open restaurant sells any
 
 The fix was in the tool, not only the prompt. An empty search now says why: either the cheapest dish without the filters, or that the city does not have it, with the cuisines it does have. The prompt also stopped asking for its own extra confirmation, because `place_order` already forces one above ₹2,000. The same request now takes 4 tool calls and two yeses.
 
-The run also showed that a silent model could hang a chat. Each model call now has 20 seconds to start answering. After that, or on a rate limit, the next model in `LLM_MODEL` gets the same call.
+The run also showed that a silent model could hang a chat. Each model call now has 10 seconds to start answering. After that, or on a rate limit, the next model in `LLM_MODEL` gets the same call.
 
 ## Trade-offs
 

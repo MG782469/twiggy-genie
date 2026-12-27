@@ -17,12 +17,15 @@ function oneModel(spec: string): LanguageModelV4 {
   throw new Error('LLM_MODEL must be a comma-separated list of "google:<model>" or "groq:<model>"');
 }
 
-const ANSWER_WITHIN_MS = 20_000;
-class ModelTimeout extends Error {}
+const ANSWER_WITHIN_MS = 10_000; // a normal call takes about 1 second
+
+/** Written as a retryable 504, so when every model is silent the AI SDK waits and tries the list again. */
+const modelTimeout = () =>
+  new APICallError({ message: "The model did not answer in time", url: "", requestBodyValues: {}, statusCode: 504, isRetryable: true });
 
 /** Rate limits, overload and silence are worth trying on another model. A bad request would fail everywhere. */
 const isBusy = (error: unknown) =>
-  error instanceof ModelTimeout || (APICallError.isInstance(error) && (error.statusCode === 429 || (error.statusCode ?? 0) >= 500));
+  APICallError.isInstance(error) && (error.statusCode === 429 || (error.statusCode ?? 0) >= 500);
 
 /** Gives up when the model has not started to answer. For a stream, only the start is limited, not its length. */
 async function startInTime<T>(params: LanguageModelV4CallOptions, call: (params: LanguageModelV4CallOptions) => PromiseLike<T>): Promise<T> {
@@ -32,7 +35,7 @@ async function startInTime<T>(params: LanguageModelV4CallOptions, call: (params:
     const abortSignal = params.abortSignal ? AbortSignal.any([params.abortSignal, giveUp.signal]) : giveUp.signal;
     return await call({ ...params, abortSignal });
   } catch (error) {
-    throw giveUp.signal.aborted ? new ModelTimeout("The model did not answer in time") : error;
+    throw giveUp.signal.aborted ? modelTimeout() : error;
   } finally {
     clearTimeout(timer);
   }
@@ -83,7 +86,7 @@ Ask exactly one short question, and call no cart tool, when there is nothing to 
 
 ORDERING
 1. Search. If nothing matches, read the notes: they say why and what is possible. Search at most twice more, for an alternative. Never invent a dish, price or restaurant.
-2. Choose the best match and add it. For "for two" use quantity 2.
+2. When the search found what the user asked for, choose the best match and add it straight away. Do not ask "would you like this?" first: the preview is where the user decides. For "for two" use quantity 2. Only when nothing fits and you offer something different, ask before adding it.
 3. Call preview_order. Pass max_total only when the user stated a spending limit in chat; the limit is for the whole order. The default budget is not a limit, but mention it when the total is higher.
 4. Show the preview: restaurant, each dish with quantity and price, total, ETA and address. Then ask for a yes. Stop there.
 5. Call place_order only when the newest user message clearly agrees to the preview you showed. A change request is not a yes: edit the cart and preview again.

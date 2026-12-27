@@ -1,0 +1,10 @@
+# When this file exists, the Vercel CLI may not read .gitignore, so secrets are listed here too.
+.env
+.env.*
+.git
+.next
+.pglite
+.vercel
+node_modules
+evals/results
+*.tsbuildinfo
