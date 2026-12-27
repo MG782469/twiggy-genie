@@ -116,7 +116,7 @@ Five intents ask for food that no open restaurant in that city sells within the 
 | G2 Memory from past orders | Done ("my usual"): the last five orders are given to the agent |
 | G3 Live tracking (SSE) | Done |
 | Bonus: Hinglish | Done |
-| Bonus: voice in and out | Built, not yet tested with a microphone. Needs a browser with speech recognition, such as Chrome |
+| Bonus: voice in and out | Done. Tested end to end with simulated speech input, not yet with a real microphone. Needs a browser with speech recognition, such as Chrome |
 | Bonus: group orders from a shared link | Done. Add a dish, then press **Order with friends** |
 | Bonus: suggestions by time and weather | Done, on the start screen and in Genie's clarifying question |
 

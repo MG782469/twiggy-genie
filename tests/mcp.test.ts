@@ -87,6 +87,12 @@ describe("guardrails", () => {
     for (const d of dosa.restaurants.flatMap((r: { top_dishes: unknown[] }) => r.top_dishes)) expect(d.name).toContain("Dosa");
     expect((await call("search_restaurants", { query: open.name })).restaurants[0].restaurant_id).toBe(open.id);
   });
+  test("'sweet' means desserts", async () => {
+    const { call } = await connect();
+    const sweet = await call("search_restaurants", { query: "something sweet", limit: 20 });
+    expect(sweet.restaurants.length).toBeGreaterThan(0);
+    expect(sweet).toEqual(await call("search_restaurants", { cuisine: "Desserts", limit: 20 }));
+  });
   test("descriptive words in a query become filters", async () => {
     const { call } = await connect();
     const all = async (query: string) => (await call("search_restaurants", { query, limit: 20 })).restaurants.flatMap((r: { top_dishes: unknown[] }) => r.top_dishes);

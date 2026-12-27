@@ -86,8 +86,10 @@ const DESCRIPTIVE = new Set(words("food dish meal breakfast lunch dinner snack s
 function readQuery(input: SearchInput) {
   const all = words(input.query ?? "");
   const said = (word: string) => all.includes(words(word)[0]);
+  const named = all.filter((w) => !DESCRIPTIVE.has(w));
   return {
-    wanted: all.filter((w) => !DESCRIPTIVE.has(w)),
+    // No dish has "sweet" in its name, so on its own it means the cuisine Desserts.
+    wanted: named.join() === "sweet" ? words("Desserts") : named,
     jainOnly: said("jain"),
     vegOnly: input.veg_only || said("vegetarian"),
     minSpice: input.min_spice ?? (said("spicy") ? 3 : null),

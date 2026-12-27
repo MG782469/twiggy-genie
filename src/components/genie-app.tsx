@@ -114,6 +114,7 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
                 <button className="underline" onClick={() => void regenerate()}>Try again</button>
               </p>
             )}
+            {voice.problem && <p role="alert" className="text-chilli">{voice.problem}</p>}
             <div ref={end} />
           </div>
           <form className="flex gap-2 border-t border-line py-3" onSubmit={(e) => { e.preventDefault(); if (!busy) send(input); }}>
