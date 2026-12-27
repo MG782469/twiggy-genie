@@ -59,7 +59,7 @@ Needs Node 22 or later. No database server is needed: without `DATABASE_URL` the
 npm install
 cp .env.example .env.local   # set AUTH_SECRET, LLM_MODEL and the matching API key
 npm run dev                  # http://localhost:3000
-npm test                     # over 600 cases: rules, MCP contract, agent guardrails, accounts, group orders, edge cases
+npm test                     # over 1,600 cases, about a minute: rules, MCP contract, agent, edge cases, random orders
 npm run evals                # all 40 sample intents, or: npm run evals -- 1 5 6
 ```
 
@@ -135,4 +135,5 @@ Mistakes in the AI-written code that these checks caught:
 | Live chat | Genie said an order was on its way when it had been refused | The open preview is in the prompt, and success may only be claimed after the tool succeeded |
 | Live chat | After "make it two" there was no preview, so "yes" could not order | The agent loop forces another tool call after a cart change |
 | Edge-case tests | Huge numbers, decimals and broken characters gave a server error instead of a clear refusal | Handled in the SQL casts, the lookups and one error mapper |
+| 200 random "AI models" in Genie | A model could call `view_cart` after a change and still skip the preview | Only `preview_order` ends the forced tool calls |
 | A trial on Groq | One oversized prompt crashed the chat | It goes to the next model, and old tool data is no longer sent |

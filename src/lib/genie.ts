@@ -186,13 +186,21 @@ Reply in the language of the newest user message.`;
 }
 
 type CartResult = { isError?: boolean; structuredContent?: { items?: unknown[] } };
+type ToolStep = { toolResults: { toolName: string; output: unknown }[] };
 
-/** True when a step put or kept food in the cart. That cart has no preview yet, so a "yes" would have nothing to confirm. */
-const changedCart = (step?: { toolResults: { toolName: string; output: unknown }[] }) =>
-  step?.toolResults.some(({ toolName, output }) => {
+/** True when a step put or kept food in the cart. */
+const changedCart = (step: ToolStep) =>
+  step.toolResults.some(({ toolName, output }) => {
     const { isError, structuredContent } = output as CartResult;
     return toolName === "add_to_cart" && !isError && Boolean(structuredContent?.items?.length);
-  }) ?? false;
+  });
+const previewed = (step: ToolStep) => step.toolResults.some((r) => r.toolName === "preview_order");
+
+/** True while the newest cart of this turn has no preview: a "yes" would then have nothing to confirm. */
+function needsPreview(steps: ToolStep[]) {
+  const latest = steps.findLast((step) => changedCart(step) || previewed(step));
+  return latest !== undefined && changedCart(latest);
+}
 
 /**
  * Genie is an MCP client of the same server that outside assistants use. The
@@ -211,8 +219,8 @@ export async function createGenie(user: User, model: LanguageModel = pickModel()
     instructions: await systemPrompt(user),
     tools: await client.tools(),
     stopWhen: isStepCount(12),
-    // After a cart change the model may not answer yet: it has to call a tool, which is the next dish or the preview.
-    prepareStep: ({ steps }) => (changedCart(steps.at(-1)) ? { toolChoice: "required" } : {}),
+    // Until the changed cart is previewed the model may not answer: it has to call a tool, such as the next dish or the preview.
+    prepareStep: ({ steps }) => (needsPreview(steps) ? { toolChoice: "required" } : {}),
     maxRetries,
   });
   return { agent, close: () => client.close() };

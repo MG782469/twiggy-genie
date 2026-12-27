@@ -50,7 +50,7 @@ The transaction locks the cart first, so parallel calls create one order.
 
 Genie has one more check. The server notes when the user's message arrived, and refuses a preview made after that. The model therefore cannot preview and order in the same turn: the user must have replied in between. For outside assistants we cannot see the chat, so there the id proves that a preview happened, and showing it is the assistant's job.
 
-A "yes" needs a preview to refer to. After a tool puts food in the cart, `prepareStep` in `genie.ts` sets the tool choice to "required", so the model cannot reply before it calls another tool, normally `preview_order`. This began as a prompt rule, but a small model skipped it after "make it two" and the next "yes" had nothing to confirm.
+A "yes" needs a preview to refer to. After a tool puts food in the cart, `prepareStep` in `genie.ts` sets the tool choice to "required", so the model cannot reply until it has called `preview_order`. This began as a prompt rule, but a small model skipped it after "make it two" and the next "yes" had nothing to confirm.
 
 Above ₹2,000 the first `place_order` is always refused and recorded, even if the client already claims a second yes.
 
