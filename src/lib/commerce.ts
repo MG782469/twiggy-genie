@@ -300,6 +300,16 @@ export type PlaceInput = {
   turnStartedAt?: Date;
 };
 
+/** The newest preview that still matches the cart, so an agent that lost its chat history can still act on a "yes". */
+export async function openPreview(user: User): Promise<{ confirmation_id: string; total: number } | null> {
+  const db = await getDb();
+  const cart = await loadCart(db, user);
+  if (!cart.restaurant) return null;
+  const { rows } = await db.query<PreviewRow>(
+    "SELECT * FROM previews WHERE user_id = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1", [user.id]);
+  return rows[0]?.fingerprint === fingerprint(user, cart) ? { confirmation_id: rows[0].id, total: rows[0].total } : null;
+}
+
 export async function placeOrder(user: User, input: PlaceInput) {
   const db = await getDb();
   // The outcome is returned, not thrown, when we must keep a write (high_value_asked_at) while refusing.

@@ -65,3 +65,20 @@ test("above ₹2,000, claiming a second yes in the same turn is refused", async 
   await second.close();
   expect(await listOrders(user)).toHaveLength(1);
 });
+
+test("a yes still works when the chat history is lost, but not after the cart changed", async () => {
+  const user = await newUser();
+  await addToCart(user, { dish_id: "D0001" });
+  const { confirmation_id } = await previewOrder(user);
+  const model = scripted([{ text: "ok" }, { text: "ok" }]);
+  const one = await createGenie(user, model);
+  await one.agent.generate({ prompt: "yes" });
+  await one.close();
+  expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain(confirmation_id);
+
+  await addToCart(user, { dish_id: "D0001" });
+  const two = await createGenie(user, model);
+  await two.agent.generate({ prompt: "yes" });
+  await two.close();
+  expect(JSON.stringify(model.doGenerateCalls[1].prompt)).not.toContain(confirmation_id);
+});

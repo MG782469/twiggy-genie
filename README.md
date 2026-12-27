@@ -2,14 +2,14 @@
 
 Order food from any AI assistant over MCP, or from Genie, Twiggy's own chat. Built for India AI Open, Round 2 (AI Engineer, Build).
 
-- **Live app:** _add the URL after deploying_
-- **MCP endpoint:** `<live URL>/mcp`
+- **Live app:** https://twiggy-genie-eta-sable.vercel.app
+- **MCP endpoint:** `https://twiggy-genie-eta-sable.vercel.app/mcp`
 - **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Get a test token
 
 ```bash
-curl -X POST <live URL>/api/eval/token -H "Content-Type: application/json" \
+curl -X POST https://twiggy-genie-eta-sable.vercel.app/api/eval/token -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"twg_..."}
 ```
@@ -21,13 +21,13 @@ Every call creates a fresh user with that profile. Logged-in users can also pres
 **Cursor** and other clients that accept headers:
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "<live URL>/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-eta-sable.vercel.app/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
 **Claude Desktop**, through the `mcp-remote` bridge:
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "<live URL>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"], "env": { "TWIGGY_AUTH": "Bearer twg_..." } } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-eta-sable.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"], "env": { "TWIGGY_AUTH": "Bearer twg_..." } } } }
 ```
 
 **MCP Inspector:** run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter the URL and add the `Authorization` header.
@@ -54,6 +54,12 @@ npm run evals                # all 40 sample intents, or: npm run evals -- 1 5 6
 ## Test login
 
 Sign up in the app with any email address. No verification mail is sent.
+
+For the API or MCP, no login is needed: `POST /api/eval/token` returns a token for a fresh user. This checks a whole deployment that way, from search to cancelling an order:
+
+```bash
+node scripts/smoke.mjs https://twiggy-genie-eta-sable.vercel.app
+```
 
 ## Eval results
 
