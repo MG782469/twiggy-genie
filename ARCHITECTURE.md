@@ -52,6 +52,8 @@ Genie has one more check. The server notes when the user's message arrived, and 
 
 A "yes" needs a preview to refer to. After a tool puts food in the cart, `prepareStep` in `genie.ts` sets the tool choice to "required", so the model cannot reply until it has called `preview_order`. This began as a prompt rule, but a small model skipped it after "make it two" and the next "yes" had nothing to confirm.
 
+The reverse also happened: a small model answered "haan kar do" with "order confirmed" without ordering. So when a preview is open and the message sounds like a yes (`soundsLikeYes`), the first step must be a tool call. Reading the yes only forces a tool call. Whether an order is allowed is still decided in `place_order`.
+
 Above ₹2,000 the first `place_order` is always refused and recorded, even if the client already claims a second yes.
 
 ## Ask or act

@@ -3,7 +3,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4Prompt } from "@ai-sdk/provider";
-import { APICallError, ToolLoopAgent, isStepCount, simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
+import { APICallError, ToolLoopAgent, isStepCount, simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware, type ModelMessage } from "ai";
 import { listOrders, openPreview, viewCart, type User } from "./commerce";
 import { getDb } from "./db";
 import { HIGH_VALUE_LIMIT, uncheckableAllergens } from "./domain";
@@ -140,8 +140,10 @@ export function pickModel(specs = process.env.LLM_MODEL ?? ""): LanguageModel {
   });
 }
 
-async function systemPrompt(user: User) {
-  const [cart, orders, preview, ideas] = await Promise.all([viewCart(user), listOrders(user, 5), openPreview(user), ideasFor(user, { waitMs: 200 })]);
+type Preview = Awaited<ReturnType<typeof openPreview>>;
+
+async function systemPrompt(user: User, preview: Preview) {
+  const [cart, orders, ideas] = await Promise.all([viewCart(user), listOrders(user, 5), ideasFor(user, { waitMs: 200 })]);
   const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
   const past = orders.map((o) => `${o.restaurant}: ${o.items.map((i) => `${i.quantity} x ${i.name} (${i.dish_id})`).join(", ")} [${o.status}, ${o.order_id}]`);
   const unchecked = uncheckableAllergens(user.allergens);
@@ -185,6 +187,15 @@ ${past.join("\n") || "none"}
 Reply in the language of the newest user message.`;
 }
 
+const YES = /^[^\p{L}]*(yes|yeah|yep|ok|okay|sure|confirm|place|order|go ahead|do it|hn|ha+n*|ji|bilkul|chalo|the+k|thik|kar ?do|हाँ|हां|जी|ठीक|कर दो)(?![\p{L}\p{M}])/iu;
+const NO = /(?<!\p{L})(no|not|don['’]?t|cancel|stop|wait|na|nahi+n?|nai|mat|ruko|नहीं|मत|रुको)(?![\p{L}\p{M}])/iu;
+export const soundsLikeYes = (text: string) => YES.test(text) && !NO.test(text);
+
+function lastUserText(messages: ModelMessage[]) {
+  const content = messages.findLast((m) => m.role === "user")?.content ?? "";
+  return typeof content === "string" ? content : content.map((part) => (part.type === "text" ? part.text : "")).join(" ");
+}
+
 type CartResult = { isError?: boolean; structuredContent?: { items?: unknown[] } };
 type ToolStep = { toolResults: { toolName: string; output: unknown }[] };
 
@@ -214,13 +225,16 @@ export async function createGenie(user: User, model: LanguageModel = pickModel()
   const server = createTwiggyServer(user, { turnStartedAt: rows[0].now });
   await server.connect(serverSide);
   const client = await createMCPClient({ transport: clientSide as Parameters<typeof createMCPClient>[0]["transport"] });
+  const preview = await openPreview(user);
   const agent = new ToolLoopAgent({
     model,
-    instructions: await systemPrompt(user),
+    instructions: await systemPrompt(user, preview),
     tools: await client.tools(),
     stopWhen: isStepCount(12),
     // Until the changed cart is previewed the model may not answer: it has to call a tool, such as the next dish or the preview.
-    prepareStep: ({ steps }) => (needsPreview(steps) ? { toolChoice: "required" } : {}),
+    // A yes to an open preview also needs a tool first: small models sometimes just say "ordered!" without ordering.
+    prepareStep: ({ steps, messages }) =>
+      (needsPreview(steps) || (!steps.length && preview && soundsLikeYes(lastUserText(messages))) ? { toolChoice: "required" } : {}),
     maxRetries,
   });
   return { agent, close: () => client.close() };

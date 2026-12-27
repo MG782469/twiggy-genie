@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createUser, profileSchema } from "../src/lib/auth";
 import { listOrders, previewOrder, addToCart } from "../src/lib/commerce";
 import { generateText, wrapLanguageModel } from "ai";
-import { createGenie, nullMeansAbsent, pickModel, saveTokens } from "../src/lib/genie";
+import { createGenie, nullMeansAbsent, pickModel, saveTokens, soundsLikeYes } from "../src/lib/genie";
 
 type Step = { tool: string; input: (last: string) => object } | { text: string };
 
@@ -76,7 +76,7 @@ test("a yes still works when the chat history is lost, but not after the cart ch
   const user = await newUser();
   await addToCart(user, { dish_id: "D0001" });
   const { confirmation_id } = await previewOrder(user);
-  const model = scripted([{ text: "ok" }, { text: "ok" }]);
+  const model = scripted([{ tool: "view_cart", input: () => ({}) }, { text: "ok" }, { text: "ok" }]);
   const one = await nextTurn(user, model);
   await one.agent.generate({ prompt: "yes" });
   await one.close();
@@ -86,7 +86,7 @@ test("a yes still works when the chat history is lost, but not after the cart ch
   const two = await nextTurn(user, model);
   await two.agent.generate({ prompt: "yes" });
   await two.close();
-  expect(JSON.stringify(model.doGenerateCalls[1].prompt)).not.toContain(confirmation_id);
+  expect(JSON.stringify(model.doGenerateCalls[2].prompt)).not.toContain(confirmation_id);
 });
 
 test("a model that sends null for an unused option still works", async () => {
@@ -162,4 +162,31 @@ test("when a prompt is too large for one model, the next one answers", async () 
   vi.unstubAllEnvs();
   expect(text).toBe("hello");
   expect(asked).toEqual(["small", "big"]);
+});
+
+test.each(["yes", "Yes, place the order", "yes!", "YES", "ok", "okay go ahead", "sure", "haan", "haan kar do", "han", "hn", "haaan", "ji haan", "ha", "theek hai", "thik hai", "kar do", "kardo", "confirm", "order kar do", "हाँ", "हां कर दो", "ठीक है"])("%j is a yes", (text) => {
+  expect(soundsLikeYes(text)).toBe(true);
+});
+test.each(["no", "nahi", "ok nahi chahiye", "haan ruko", "yes but not this one", "ok cancel", "mat karo", "नहीं", "order mat karo", "don't", "make it two", "happy with something else?", "hot chocolate", "japanese?", "orders dikhao", "what is this?", "", "👍"])("%j is not a clear yes", (text) => {
+  expect(soundsLikeYes(text)).toBe(false);
+});
+
+test("a yes to an open preview cannot be answered without a tool, other messages can", async () => {
+  const user = await newUser();
+  const first = async (prompt: string) => {
+    const model = scripted([{ tool: "view_cart", input: () => ({}) }, { text: "Your cart is ready." }]);
+    const genie = await nextTurn(user, model);
+    await genie.agent.generate({ prompt });
+    await genie.close();
+    return model.doGenerateCalls[0].toolChoice?.type;
+  };
+  await addToCart(user, { dish_id: "D0001" });
+  expect(await first("haan kar do")).toBe("auto"); // nothing was previewed yet
+  await previewOrder(user);
+  expect(await first("haan kar do")).toBe("required");
+  expect(await first("nahi")).toBe("auto");
+  expect(await first("kitna time lagega?")).toBe("auto");
+  const liar = await nextTurn(user, scripted([{ text: "Ordered!" }]));
+  await expect(liar.agent.generate({ prompt: "haan kar do" })).rejects.toThrow("tool choice was required");
+  await liar.close();
 });
