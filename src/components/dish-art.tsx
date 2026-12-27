@@ -1,4 +1,10 @@
-/** Small drawings of dishes, seen from above. The dataset has no photos, and a stock photo would promise a dish the kitchen does not send. */
+import Image from "next/image";
+import photos from "./dish-photos.json";
+
+/** The dataset has no photos. These are freely licensed ones of the same kind of dish, credited on /credits. */
+const PHOTOS = photos as Record<string, { file: string }>;
+
+/** For a dish without a good free photo there is a drawing, seen from above. */
 type Kind = "curry" | "rice" | "noodles" | "salad" | "balls" | "bun" | "dosa" | "roll" | "flat" | "square" | "thali";
 
 /** First match wins: kind, main colour, colour of the pieces. */
@@ -138,6 +144,10 @@ function Food({ kind, base, bit }: { kind: Kind; base: string; bit: string }) {
 }
 
 export function DishArt({ name, className = "size-14" }: { name: string; className?: string }) {
+  const photo = PHOTOS[name.replace(/ \(.*\)$/, "")];
+  if (photo) {
+    return <Image src={`/dishes/${photo.file}`} alt="" width={440} height={440} unoptimized className={`shrink-0 rounded-full border-[3px] border-white object-cover shadow-sm ring-1 ring-ink/10 ${className}`} />;
+  }
   const [, kind, base, bit] = LOOKS.find(([pattern]) => pattern.test(name)) ?? [null, "curry" as const, "#c65a2b", "#8d3a1c"];
   return (
     <svg aria-hidden viewBox="0 0 64 64" className={`shrink-0 ${className}`}>

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "./api";
@@ -8,7 +9,7 @@ import { ProfileFields, readProfile } from "./profile-fields";
 
 const TABLE = [
   ["Masala Dosa", "size-40 md:size-60"], ["Paneer Butter Masala", "size-32 md:size-48"], ["Hyderabadi Chicken Biryani", "size-36 md:size-56"],
-  ["Gulab Jamun", "size-28 md:size-40"], ["Veg Thali", "size-40 md:size-60"], ["Veg Hakka Noodles", "size-32 md:size-48"],
+  ["Gulab Jamun", "size-28 md:size-40"], ["Veg Thali", "size-40 md:size-60"], ["Vada Pav", "size-32 md:size-48"],
 ];
 
 export function AuthScreen() {
@@ -62,6 +63,7 @@ export function AuthScreen() {
         <button type="button" className="btn btn-quiet" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); }}>
           {mode === "login" ? "New here? Create an account" : "Already have an account? Log in"}
         </button>
+        <Link href="/credits" className="text-sm text-muted underline">Photo credits</Link>
       </form>
     </main>
   );

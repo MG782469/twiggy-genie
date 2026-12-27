@@ -1,6 +1,7 @@
 "use client";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicUser } from "@/lib/http";
@@ -21,9 +22,9 @@ const SUGGESTIONS = ["Something spicy under ₹300 in 30 minutes", "Kuch meetha 
 
 const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : "")).join("").trim();
 
-/** Genie writes light Markdown. We only need bold, as React nodes, so no HTML from the model is ever rendered. */
+/** Genie writes light Markdown. Bold becomes React nodes and italics lose their stars, so no HTML from the model is ever rendered. */
 function Prose({ text }: { text: string }) {
-  return <p className="whitespace-pre-wrap">{text.split(/\*\*(.+?)\*\*/g).map((s, i) => (i % 2 ? <strong key={i}>{s}</strong> : s))}</p>;
+  return <p className="whitespace-pre-wrap">{text.replace(/(?<!\*)\*([^*\s](?:[^*\n]*[^*\s])?)\*(?!\*)/g, "$1").split(/\*\*(.+?)\*\*/g).map((s, i) => (i % 2 ? <strong key={i}>{s}</strong> : s))}</p>;
 }
 
 export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
@@ -151,6 +152,7 @@ export function GenieApp({ initialUser }: { initialUser: PublicUser }) {
                         </button>
                       )) : [0, 1, 2].map((i) => <div key={i} className="skeleton h-36 rounded-2xl bg-line sm:h-48" />)}
                     </div>
+                    <p className="mt-3 text-sm text-muted">Pictures show the kind of dish. <Link href="/credits" className="underline">Photo credits</Link></p>
                   </>
                 )}
               </div>
