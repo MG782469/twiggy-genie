@@ -3,18 +3,50 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import { APICallError, ToolLoopAgent, isStepCount, wrapLanguageModel, type LanguageModel } from "ai";
+import { APICallError, ToolLoopAgent, isStepCount, simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
 import { listOrders, openPreview, viewCart, type User } from "./commerce";
 import { getDb } from "./db";
 import { HIGH_VALUE_LIMIT, uncheckableAllergens } from "./domain";
 import { ideasFor } from "./ideas";
 import { createTwiggyServer } from "./mcp";
 
+type JsonObject = { type?: unknown; properties?: Record<string, JsonObject>; required?: string[]; enum?: unknown[] };
+
+/**
+ * Groq's models often send null for an option they do not use, and Groq then
+ * rejects its own tool call. So optional fields may be null on the way out, and
+ * nulls are removed on the way back. Our tools never see them.
+ */
+export const nullMeansAbsent: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  transformParams: async ({ params }) => ({
+    ...params,
+    tools: params.tools?.map((tool) => {
+      if (tool.type !== "function") return tool;
+      const schema = tool.inputSchema as JsonObject;
+      const properties = Object.fromEntries(Object.entries(schema.properties ?? {}).map(([name, p]) =>
+        [name, schema.required?.includes(name) || typeof p.type !== "string" ? p : { ...p, type: [p.type, "null"], ...(p.enum && { enum: [...p.enum, null] }) }]));
+      return { ...tool, inputSchema: { ...schema, properties } as typeof tool.inputSchema };
+    }),
+  }),
+  wrapGenerate: async ({ doGenerate }) => {
+    const result = await doGenerate();
+    return {
+      ...result,
+      content: result.content.map((part) => (part.type === "tool-call"
+        ? { ...part, input: JSON.stringify(JSON.parse(part.input || "{}"), (_key, value) => value ?? undefined) } : part)),
+    };
+  },
+};
+
 function oneModel(spec: string): LanguageModelV4 {
   const [provider, ...rest] = spec.trim().split(":");
   const id = rest.join(":");
   if (id && provider === "google") return createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY })(id);
-  if (id && provider === "groq") return createGroq({ apiKey: process.env.GROQ_API_KEY })(id);
+  if (id && provider === "groq") {
+    // Groq answers in under a second, so we take the whole answer at once: a bad tool call then fails before anything is shown.
+    return wrapLanguageModel({ model: createGroq({ apiKey: process.env.GROQ_API_KEY })(id), middleware: [simulateStreamingMiddleware(), nullMeansAbsent] });
+  }
   throw new Error('LLM_MODEL must be a comma-separated list of "google:<model>" or "groq:<model>"');
 }
 
@@ -24,9 +56,9 @@ const ANSWER_WITHIN_MS = 7_000; // a normal call takes about 1 second
 const modelTimeout = () =>
   new APICallError({ message: "The model did not answer in time", url: "", requestBodyValues: {}, statusCode: 504, isRetryable: true });
 
-/** Rate limits, overload and silence are worth trying on another model. A bad request would fail everywhere. */
+/** Rate limits, overload, silence and a garbled tool call are worth trying on another model. A bad request would fail everywhere. */
 const isBusy = (error: unknown) =>
-  APICallError.isInstance(error) && (error.statusCode === 429 || (error.statusCode ?? 0) >= 500);
+  APICallError.isInstance(error) && (error.statusCode === 429 || (error.statusCode ?? 0) >= 500 || /tool_use_failed|tool call validation/i.test(`${error.message} ${error.responseBody}`));
 
 /** Gives up when the model has not started to answer. For a stream, only the start is limited, not its length. */
 async function startInTime<T>(params: LanguageModelV4CallOptions, call: (params: LanguageModelV4CallOptions) => PromiseLike<T>): Promise<T> {
@@ -111,6 +143,7 @@ ORDERING
 7. Say that an order is placed or on its way only after place_order succeeded in this turn. If it was refused, say that nothing is ordered yet and what you need.
 
 EDITS
+The cart changes only when add_to_cart succeeds in this turn. For every change, call it first and then preview_order. Never tell the user about a change you did not make with a tool.
 "Make it two" means add_to_cart with mode "set" and quantity 2. To swap, set the old dish to 0, then add the new one. "Swap the paneer for something else" means a different kind of dish, not another version of the same one. Prefer the same restaurant when swapping.
 "My usual" means the dishes they ordered most in past orders: add those dish ids directly, without searching. Preview again after every change.
 

@@ -4,7 +4,8 @@ import { expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createUser, profileSchema } from "../src/lib/auth";
 import { listOrders, previewOrder, addToCart } from "../src/lib/commerce";
-import { createGenie } from "../src/lib/genie";
+import { wrapLanguageModel } from "ai";
+import { createGenie, nullMeansAbsent } from "../src/lib/genie";
 
 type Step = { tool: string; input: (last: string) => object } | { text: string };
 
@@ -86,4 +87,16 @@ test("a yes still works when the chat history is lost, but not after the cart ch
   await two.agent.generate({ prompt: "yes" });
   await two.close();
   expect(JSON.stringify(model.doGenerateCalls[1].prompt)).not.toContain(confirmation_id);
+});
+
+test("a model that sends null for an unused option still works", async () => {
+  const user = await newUser();
+  await addToCart(user, { dish_id: "D0001" });
+  const model = scripted([{ tool: "preview_order", input: () => ({ max_total: null }) }, { text: "Shall I order?" }]);
+  const genie = await nextTurn(user, wrapLanguageModel({ model, middleware: nullMeansAbsent }));
+  const result = await genie.agent.generate({ prompt: "preview it" });
+  await genie.close();
+  expect(JSON.stringify(result.steps[0].toolResults)).toContain("cnf_");
+  const preview = model.doGenerateCalls[0].tools!.find((t) => t.name === "preview_order");
+  expect(JSON.stringify(preview)).toContain('["integer","null"]');
 });
